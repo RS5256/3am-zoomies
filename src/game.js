@@ -13,9 +13,9 @@ document.body.classList.toggle('touch', touch);
 
 // ── tuning: everything that decides how the cat FEELS ──
 const T = {
-  run: 4.2, zoomRun: 5.3, accel: 24, turn: 46, stop: 20, airAccel: 17, airStop: 5,
-  jump: 5.55, gUp: 13.5, gCut: 34, gDown: 18.5, fall: 8.5, hang: .62, coyote: .11, buffer: .14,
-  dashV: 7.2, dashT: .17, dashCool: .28, kickX: 3.7, kickY: 5.15, wallTime: .6, climb: 2.3, slide: 1.3, cuke: 8.1, w: .17, h: .26
+  run: 4.6, zoomRun: 5.6, accel: 40, turn: 80, stop: 38, airAccel: 30, airStop: 15,
+  jump: 6.0, gUp: 15.8, gCut: 42, gDown: 21, fall: 9.5, hang: .6, coyote: .12, buffer: .15,
+  dashV: 7.2, dashT: .17, dashCool: .28, kickX: 3.8, kickY: 5.5, wallTime: .6, climb: 2.3, slide: 1.3, cuke: 8.8, w: .17, h: .26
 };
 
 // ── renderer and lights ──
@@ -91,7 +91,7 @@ function load(i) {
   const gg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), add(0xffd27a, .4)); gg.position.set(L.goal.x, L.goal.y + .3, -.6); dyn.add(gg);
   // laser route: cumulative distance along the intended path
   let d = 0; L.rd = L.route.map((p, k) => k ? d += Math.hypot(p[0] - L.route[k - 1][0], p[1] - L.route[k - 1][1]) : 0);
-  const warm = L.sky ? 0xaab8ff : 0xffe3bd; sun.color.set(warm); hemi.intensity = L.sky ? 1.5 : 1.25; reset(true);
+  const warm = L.sky ? 0xaab8ff : 0xffe3bd; sun.color.set(warm); hemi.intensity = L.sky ? 1.5 : 1.25; reset(true); cat.fluffy(1); R.compile(scene, cam);   // warm up the graphics now, not in the middle of a jump
 }
 let p = {};
 function reset(all) {
@@ -110,16 +110,18 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = 0); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; if (state === 'play' && G.started) pause(true); });
 const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, btn = { jump: null, pounce: null };
-function bind(el, name) { el.addEventListener('pointerdown', e => { e.preventDefault(); btn[name] = e.pointerId; el.classList.add('on'); press[name](); try { el.setPointerCapture(e.pointerId); } catch { } }); const up = e => { if (btn[name] === e.pointerId) { btn[name] = null; el.classList.remove('on'); } }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up); }
+function bind(el, name) { el.addEventListener('pointerdown', e => { e.preventDefault(); btn[name] = e.pointerId; el.classList.add('on'); if (el.id === 'zoneR') $('bJump').classList.add('on'); press[name](); try { el.setPointerCapture(e.pointerId); } catch { } }); const up = e => { if (btn[name] === e.pointerId) { btn[name] = null; el.classList.remove('on'); if (name === 'jump') $('bJump').classList.remove('on'); } }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up); }
 bind($('bJump'), 'jump'); bind($('bPounce'), 'pounce');
+bind($('zoneR'), 'jump');
 const zone = $('zone'), knob = $('knob'), base = $('stick');
 zone.addEventListener('pointerdown', e => { e.preventDefault(); if (stick.id !== null) return; stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; try { zone.setPointerCapture(e.pointerId); } catch { } base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; base.classList.add('on'); });
-zone.addEventListener('pointermove', e => { if (e.pointerId !== stick.id) return; let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy; if (Math.abs(dx) > 52) { stick.ox += dx - Math.sign(dx) * 52; dx = Math.sign(dx) * 52; base.style.left = stick.ox + 'px'; } stick.x = dx / 40; stick.y = dy / 46; knob.style.transform = `translate(${dx}px,${clamp(dy, -40, 40)}px)`; });
+zone.addEventListener('pointermove', e => { if (e.pointerId !== stick.id) return; let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy; const far = 30; if (Math.abs(dx) > far) { stick.ox += dx - Math.sign(dx) * far; dx = Math.sign(dx) * far; } if (dy < -far) { stick.oy += dy + far; dy = -far; }   // the centre trails the thumb closely, so a small flick back turns him round
+  base.style.left = stick.ox + 'px'; base.style.top = stick.oy + 'px'; stick.x = dx / far; stick.y = dy / 46; knob.style.transform = `translate(${dx}px,${clamp(dy, -30, 40)}px)`; });
 const zup = e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; base.classList.remove('on'); knob.style.transform = ''; } }; zone.addEventListener('pointerup', zup); zone.addEventListener('pointercancel', zup); zone.addEventListener('lostpointercapture', zup);
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, { passive: false }); document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
 let pad = {}; function readInput() {
   let x = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a || keys.q ? 1 : 0), d = keys.arrowdown || keys.s, j = keys[' '] || keys.arrowup || keys.w || keys.z || btn.jump !== null;
-  if (stick.id !== null) { const a = Math.abs(stick.x); x = a < .22 ? 0 : Math.sign(stick.x) * clamp((a - .1) / .7, .25, 1); d = d || stick.y > .8 && a < .6; }
+  if (stick.id !== null) { const a = Math.abs(stick.x); x = a < .24 ? 0 : Math.sign(stick.x) * clamp((a - .05) / .5, .4, 1); d = d || stick.y > .8 && a < .6; }
   const g = navigator.getGamepads?.()[0]; if (g) { const ax = g.axes[0]; if (Math.abs(ax) > .25) x = ax; if (g.buttons[14]?.pressed) x = -1; if (g.buttons[15]?.pressed) x = 1; const J = g.buttons[0].pressed, K = g.buttons[2].pressed || g.buttons[7]?.pressed || g.buttons[5]?.pressed; if (J && !pad.J) press.jump(); if (K && !pad.K) press.pounce(); j = j || J; d = d || g.axes[1] > .7; pad = { J, K }; }
   if (!bot) { I.x = clamp(x, -1, 1); I.jump = !!j; I.down = !!d; }
 }
@@ -130,7 +132,7 @@ const flow = v => { if (G.zoom <= 0) { G.flow = Math.min(1, G.flow + v); if (G.f
 let popT; function pop(t, c = '') { const e = $('pop'); e.textContent = t; e.className = ''; void e.offsetWidth; e.className = 'go ' + c; clearTimeout(popT); popT = setTimeout(() => e.className = '', 1100); }
 const buzz = n => { try { navigator.vibrate?.(n); } catch { } }; let shake = 0;
 function jumpFrom(vx, vy, kick) { p.vy = vy; if (vx != null) p.vx = vx; p.ground = null; p.coy = 0; p.buf = 0; p.mode = 'air'; p.cut = true; }
-function swat(t) { t.s = 1; t.vx = p.vx * .7 + p.dir * 1.2; t.vy = rr(1.6, 2.6); t.vr = -p.dir * rr(6, 13); G.broke++; flow(.14); sfx.clink(); G.hit = .035; }
+function swat(t) { t.s = 1; t.vx = p.vx * .7 + p.dir * 1.2; t.vy = rr(1.6, 2.6); t.vr = -p.dir * rr(6, 13); G.broke++; flow(.14); sfx.clink(); }
 function hurt(kind, wy = 0) {
   if (p.dead) return; p.dead = .01; G.falls++; G.flow = 0; G.zoom = 0; if (kind === 'water') { sfx.splash(); sfx.yowl(); puff(26, p.x, wy + .05, { col: [0x6fc3ff, 0xd8f3ff, 0x3a8fd8], size: .035, life: .8, g: 7, sp: 1.6, up: 3.6, fl: wy }); p.vy = 5.2; p.vx *= -.35; p.puff = 1; } else { sfx.yowl(); } shake = calm ? 0 : .12; buzz(40); $('fade').classList.add('on');
 }
@@ -151,19 +153,19 @@ function tick(dt) {
   const max = G.zoom > 0 ? T.zoomRun : T.run;
 
   if (p.mode === 'mantle') {                                        // hauling up over a ledge
-    p.mt += dt / .19; const t = Math.min(1, p.mt), u = Math.min(1, t / .55), v = clamp((t - .35) / .65, 0, 1); const ms = p.mTo.s; const tx = p.mTo.x, ty = ms.y1; p.y = lerp(p.mFrom.y, ty, 1 - (1 - u) ** 2); p.x = lerp(p.mFrom.x, tx, v * v * (3 - 2 * v));
-    if (p.buf > 0 && t > .5) { p.mode = 'air'; p.y = ty; jumpFrom(p.dir * Math.max(2.6, ax * max), T.jump); sfx.jump(); return; } if (t >= 1) { p.mode = 'ground'; p.y = ty; p.ground = ms; p.vx = p.dir * ax * 3.2; p.vy = 0; p.air = 1; p.wallT = T.wallTime; } return;
+    p.mt += dt / .145; const t = Math.min(1, p.mt), u = Math.min(1, t / .55), v = clamp((t - .35) / .65, 0, 1); const ms = p.mTo.s; const tx = p.mTo.x, ty = ms.y1; p.y = lerp(p.mFrom.y, ty, 1 - (1 - u) ** 2); p.x = lerp(p.mFrom.x, tx, v * v * (3 - 2 * v));
+    if (p.buf > 0 && t > .5) { p.mode = 'air'; p.y = ty; jumpFrom(p.dir * Math.max(2.6, ax * max), T.jump); sfx.jump(); return; } if (t >= 1) { p.mode = 'ground'; p.y = ty; p.ground = ms; p.vx = p.dir * ax * max * .9; p.vy = 0; p.air = 1; p.wallT = T.wallTime; } return;
   }
   // running
   let want = ix * max, kicking = p.kick > 0 && Math.sign(ix) === p.lastWall; if (kicking) want = -p.lastWall * T.kickX;
   const g = p.ground; if (p.dash > 0) { p.dash -= dt; p.vx = p.dir * T.dashV; if (p.dash <= 0) p.vx = p.dir * (max + .5); }
-  else { const same = Math.sign(want) === Math.sign(p.vx) || !p.vx, a = Math.abs(want) < .05 ? (g ? T.stop : T.airStop) : same ? (Math.abs(p.vx) > Math.abs(want) ? (g ? 9 : 3.5) : g ? T.accel : T.airAccel) : g ? T.turn : T.airAccel * 1.5; p.vx += clamp(want - p.vx, -a * dt, a * dt); }
+  else { if (p.kick > 0 && !ix) want = p.vx; const same = Math.sign(want) === Math.sign(p.vx) || !p.vx, a = Math.abs(want) < .05 ? (g ? T.stop : T.airStop) : same ? (Math.abs(p.vx) > Math.abs(want) ? (g ? 9 : 3.5) : g ? T.accel : T.airAccel) : g ? T.turn : T.airAccel * 1.5; p.vx += clamp(want - p.vx, -a * dt, a * dt); }
   if (ax > .1 && p.dash <= 0 && !kicking && p.mode !== 'wall') p.dir = Math.sign(ix);
   // jumping
   if (p.buf > 0 && I.down && g?.one) { p.drop = g; p.dropT = .22; p.ground = null; p.buf = 0; p.y -= .01; }
   else if (p.buf > 0 && (g || p.coy > 0)) { jumpFrom(null, T.jump); p.dash = 0; sfx.jump(); dust(p.x - p.dir * .15, p.y, 5, -p.vx * .2); }
   else if (p.buf > 0 && p.mode === 'wall' && p.wall.climb && Math.sign(ix) === p.wallS) { p.buf = 0; p.vy = 4.4; sfx.claw(); dust(p.x + p.wallS * T.w, p.y + .1, 4); }
-  else if (p.buf > 0 && (p.mode === 'wall' || p.wc > 0)) { const s = p.mode === 'wall' ? p.wallS : p.lastWall; p.lastWall = s; p.kick = .34; p.wc = 0; p.dir = -s; jumpFrom(-s * T.kickX, T.kickY); p.wallT = T.wallTime; p.air = 1; sfx.kick(); flow(.11); dust(p.x + s * T.w, p.y + .1, 7, -s); }
+  else if (p.buf > 0 && (p.mode === 'wall' || p.wc > 0)) { const s = p.mode === 'wall' ? p.wallS : p.lastWall; p.lastWall = s; p.kick = .28; p.wc = 0; p.dir = -s; jumpFrom(-s * T.kickX, T.kickY); p.wallT = T.wallTime; p.air = 1; sfx.kick(); flow(.11); dust(p.x + s * T.w, p.y + .1, 7, -s); }
   if (p.dbuf > 0 && p.dcool <= 0 && (g || p.air > 0) && p.mode !== 'wall') { p.dbuf = 0; if (!g) p.air--; p.dash = T.dashT; p.dcool = T.dashCool + T.dashT; p.vy = g ? 1.3 : Math.max(p.vy * .3, 1.15); p.ground = null; p.mode = 'air'; p.cut = false; if (ax > .1) p.dir = Math.sign(ix); sfx.pounce(); flow(.05); puff(6, p.x - p.dir * .25, p.y + .15, { col: [0xfff1d0, 0xffcf80], size: .024, life: .35, vx: -p.dir * 1.5, g: 0, sp: .4, up: .3 }); buzz(8); }
   // gravity: floaty at the top while the button is held, quick on the way down
   if (!p.ground && p.mode !== 'wall') { let gr = p.vy > 0 ? (I.jump || !p.cut ? T.gUp : T.gCut) : T.gDown; if (Math.abs(p.vy) < .9 && I.jump) gr *= T.hang; if (p.dash > 0) gr *= .15; p.vy = Math.max(-T.fall, p.vy - gr * dt); }
@@ -176,7 +178,8 @@ function tick(dt) {
 
   // ── move sideways ──
   const ox = p.x; p.x += p.vx * dt; let hitW = null, hs = 0;
-  for (const s of L.solids) { if (s.one || !overlap(s, p.x, p.y)) continue; if (p.y + .135 >= s.y1 && g) { if (!L.solids.some(q => q !== s && !q.one && overlap(q, p.x, s.y1))) { p.stepUp = (p.stepUp || 0) - (s.y1 - p.y); p.y = s.y1; continue; } } const dir = ox < (s.x0 + s.x1) / 2 ? 1 : -1; if (ox + T.w > s.x0 + .02 && ox - T.w < s.x1 - .02) continue; p.x = dir > 0 ? s.x0 - T.w - .0005 : s.x1 + T.w + .0005; hitW = s; hs = dir; }
+  for (const s of L.solids) { if (s.one || !overlap(s, p.x, p.y)) continue; if (p.y + .135 >= s.y1 && g) { if (!L.solids.some(q => q !== s && !q.one && overlap(q, p.x, s.y1))) { p.stepUp = (p.stepUp || 0) - (s.y1 - p.y); p.y = s.y1; continue; } } if (!g && p.vy < 2.5 && s.y1 - p.y < .17 && !s.bare && !L.solids.some(q => q !== s && !q.one && overlap(q, p.x, s.y1))) { p.stepUp = (p.stepUp || 0) - (s.y1 - p.y); p.y = s.y1; p.vy = Math.min(p.vy, 0); continue; }   // toes just caught the lip: keep running, no stop
+    const dir = ox < (s.x0 + s.x1) / 2 ? 1 : -1; if (ox + T.w > s.x0 + .02 && ox - T.w < s.x1 - .02) continue; p.x = dir > 0 ? s.x0 - T.w - .0005 : s.x1 + T.w + .0005; hitW = s; hs = dir; }
   if (hitW) { const v = Math.abs(p.vx); if (p.dash > 0 && !p.ground) p.dash = 0; p.vx = 0; const toward = Math.sign(ix) === hs && ax > .2 || p.kick > 0 && p.lastWall !== hs; if (!p.ground && toward && !hitW.bare) { const d = hitW.y1 - p.y; if (d < .40 && d > -.02 && p.vy < 3.6) { mantle(hitW, hs); return; } if (p.mode !== 'wall' && p.vy < 4.4) { if (hs !== p.lastWall || hitW !== p.lwS) { p.wallT = T.wallTime; } p.lwS = hitW; p.mode = 'wall'; p.wall = hitW; p.wallS = hs; p.kick = 0; p.vy = Math.max(p.vy, -1.2); p.lastWall = hs; p.air = 1; sfx.claw(); dust(p.x + hs * T.w, p.y + .2, 3); } } }
   else if (p.mode === 'wall') { const s = p.wall; const still = Math.abs(p.wallS > 0 ? s.x0 - T.w - p.x : p.x - s.x1 - T.w) < .02 && p.y < s.y1 && p.y + T.h > s.y0; if (!still) p.mode = 'air'; }
 
@@ -190,11 +193,11 @@ function tick(dt) {
   if (p.ground) { const v = -p.vy; p.y = p.ground.y1; p.vy = 0; if (!was) { p.mode = 'ground'; p.air = 1; p.wallT = T.wallTime; p.lastWall = 0; p.kick = 0; if (v > 1.2) { cat.land(v); sfx.land(clamp(v / 8, 0, 1)); dust(p.x, p.y, Math.round(3 + v)); if (Math.abs(p.vx) > 2.5) flow(.035); p.land = .12; if (p.ground.mover && !p.ground.mover.vac) p.ground.mover.dip = .1; } } }
   else { if (was && p.mode === 'ground') { p.mode = 'air'; if (p.vy <= 0) p.coy = T.coyote; } else if (p.mode === 'ground') p.mode = 'air'; }
   // near miss on a shelf edge: paws catch it
-  if (!p.ground && p.mode === 'air' && p.vy < .8 && ax > .2) for (const s of L.solids) { const e = ix > 0 ? s.x0 - p.x : p.x - s.x1; if (s.one && !s.rope && e > -.06 && e < T.w + .07 && s.y1 - p.y > .01 && s.y1 - p.y < .36 && p.dropT < 0) { mantle(s, Math.sign(ix)); return; } }
+  if (!p.ground && p.mode === 'air' && p.vy < .8 && ax > .2) for (const s of L.solids) { const e = ix > 0 ? s.x0 - p.x : p.x - s.x1; if (s.one && !s.rope && e > -.06 && e < T.w + .07 && s.y1 - p.y > .01 && s.y1 - p.y < .36 && p.dropT < 0) { if (s.y1 - p.y < .16 && e < T.w * .7) { p.stepUp = (p.stepUp || 0) - (s.y1 - p.y); p.y = s.y1; p.vy = 0; p.ground = s; p.mode = 'ground'; p.air = 1; break; } mantle(s, Math.sign(ix)); return; } }
 
   // ── things to touch ──
   for (const w of L.water) if (p.x > w.x0 && p.x < w.x1 && p.y < w.y + .024 && p.y > w.y - .2) { hurt('water', w.y); return; } if (p.y < L.killY || L.pit && p.y < (G.cp?.y ?? 0) - L.pit) { hurt('fall'); return; }
-  for (const c of L.cukes) { c.hit -= dt; if (Math.abs(p.x - c.x) < .33 && p.y < c.y + .2 && p.y > c.y - .1 && c.hit <= 0) { c.hit = .6; p.ground = null; p.mode = 'air'; p.vy = T.cuke; p.vx *= .55; p.cut = false; p.air = 1; p.puff = .8; p.dash = 0; sfx.boing(); sfx.yowl(); pop('CUCUMBER!', 'cuke'); G.hit = .07; flow(.15); dust(p.x, p.y, 12); shake = calm ? 0 : .06; buzz(25); } }
+  for (const c of L.cukes) { c.hit -= dt; if (Math.abs(p.x - c.x) < .33 && p.y < c.y + .2 && p.y > c.y - .1 && c.hit <= 0) { c.hit = .6; p.ground = null; p.mode = 'air'; p.vy = T.cuke; p.vx *= .55; p.cut = false; p.air = 1; p.puff = .8; p.dash = 0; sfx.boing(); sfx.yowl(); pop('CUCUMBER!', 'cuke'); G.hit = .045; flow(.15); dust(p.x, p.y, 12); shake = calm ? 0 : .06; buzz(25); } }
   for (const t of L.treats) if (!t.got && Math.abs(t.x - p.x) < .3 && Math.abs(t.y - p.y - .16) < .33) { t.got = true; G.treats++; G.combo = G.comboT > 0 ? G.combo + 1 : 0; G.comboT = 1.1; sfx.treat(G.combo); flow(.045); puff(5, t.x, t.y, { col: [0xffc65c, 0xfff0c0], size: .02, life: .4, sp: 1, up: 1, g: 2 }); }
   for (const m of L.moths) if (!m.got && Math.hypot(m.g.position.x - p.x, m.g.position.y - p.y - .15) < .42) { m.got = 1; G.moths++; sfx.moth(); flow(.3); pop('Moth ' + G.moths + ' of 3'); puff(16, m.g.position.x, m.g.position.y, { col: [0x9ff2ff, 0xffffff], size: .024, life: .8, sp: 1.3, up: 1.2, g: .6 }); }
   for (const t of L.things) if (!t.s && Math.abs(t.x - p.x) < .24 && p.y < t.y + t.h && p.y + T.h > t.y && (Math.abs(p.vx) > 1.1 || p.dash > 0)) swat(t);
@@ -223,18 +226,23 @@ function laserStep(dt) {
 }
 
 // ── hints ──
-const HT = { move: ['Drag to run. Follow the red dot!', 'Arrow keys or A / D to run. Follow the red dot!'], jump: ['Tap JUMP. Hold it to go higher', 'SPACE to jump. Hold it to go higher'], water: ['Water. Absolutely not.', 'Water. Absolutely not.'], cuke: ['Is that… a cucumber?', 'Is that… a cucumber?'], climb: ['Jump onto the post and keep pushing to climb', 'Jump onto the post and hold RIGHT to climb'], pounce: ['Long gap: jump, then POUNCE in the air', 'Long gap: jump, then SHIFT to pounce'], swat: ['Run into things. You’re a cat.', 'Run into things. You’re a cat.'], kick: ['Jump at the wall, then keep tapping JUMP', 'Jump at the wall, then keep tapping SPACE'], under: ['Something smells good under the sofa', 'Something smells good under the sofa'], vac: ['The robot vacuum makes a fine boat', 'The robot vacuum makes a fine boat'], roof: ['Don’t look down', 'Don’t look down'], drop: ['Pull down and tap JUMP to drop through a shelf', 'DOWN + SPACE drops through a shelf'], back: ['Up, and back the other way', 'Up, and back the other way'], up: ['Only one way out of this alley: up', 'Only one way out of this alley: up'] };
-let hintNow = '', hintT = 0; function hints(dt) { if ((hintT -= dt) < 0 && hintNow) $('hint').className = ''; let h = ''; if (state === 'play') for (const [a, b, k, ym] of L.hints) if (p.x > a && p.x < b && p.y < (ym ?? 99)) h = k; if (h !== hintNow) { hintNow = h; if (h) { $('hint').textContent = HT[h][touch ? 0 : 1]; $('hint').className = 'on'; hintT = 4.2; } else $('hint').className = ''; } }
+const HT = { move: ['Slide your left thumb to run. Chase the red dot!', 'Arrow keys or A / D to run. Follow the red dot!'], jump: ['Tap the right side to jump. Hold to go higher', 'SPACE to jump. Hold it to go higher'], water: ['Water. Absolutely not.', 'Water. Absolutely not.'], cuke: ['Is that… a cucumber?', 'Is that… a cucumber?'], climb: ['Jump onto the post and keep pushing to climb', 'Jump onto the post and hold RIGHT to climb'], pounce: ['Long gap: jump, then POUNCE in the air', 'Long gap: jump, then SHIFT to pounce'], swat: ['Run into things. You’re a cat.', 'Run into things. You’re a cat.'], kick: ['Jump at the wall, then keep tapping JUMP', 'Jump at the wall, then keep tapping SPACE'], under: ['Something smells good under the sofa', 'Something smells good under the sofa'], vac: ['The robot vacuum makes a fine boat', 'The robot vacuum makes a fine boat'], roof: ['Don’t look down', 'Don’t look down'], drop: ['Pull down and tap JUMP to drop through a shelf', 'DOWN + SPACE drops through a shelf'], back: ['Up, and back the other way', 'Up, and back the other way'], up: ['Only one way out of this alley: up', 'Only one way out of this alley: up'] };
+let hintNow = '', hintT = 0; function hints(dt) { if ((hintT -= dt) < 0 && hintNow) $('hint').className = ''; let h = ''; if (state === 'play') for (const [a, b, k, ym] of L.hints) if (p.x > a && p.x < b && p.y < (ym ?? 99)) h = k; if (h !== hintNow) { hintNow = h; if (h) { $('hint').textContent = HT[h][touch ? 0 : 1]; $('hint').className = 'on'; hintT = 4.2; } else $('hint').className = ''; const P = (id, on) => $(id).classList.toggle('pulse', on); P('bJump', ['jump', 'kick', 'up'].includes(h)); P('bPounce', h === 'pounce'); P('stick', ['move', 'climb'].includes(h)); } }
 
 // ── camera ──
-const C = { x: 0, y: .5, h: 3.3 }; let camSnap = true;
+// V is where Bolt is DRAWN: blended between the last two physics steps, so he glides on any screen (60, 90 or 120 Hz)
+const V = { x: 0, y: 0, px: 0, py: 0 }; function blend() { const a = state === 'title' ? 1 : clamp(acc * 120, 0, 1); if (Math.hypot(p.x - V.px, p.y - V.py) > .4) { V.px = p.x; V.py = p.y; } V.x = lerp(V.px, p.x, a); V.y = lerp(V.py, p.y, a); for (const m of L.movers) if (m.qx != null) m.g.position.set(lerp(m.qx, m.px, a), lerp(m.qy, m.py, a), 0); }
+const C = { x: 0, y: .5, h: 3.3, look: 0, side: 1, held: 0, by: 0 }; let camSnap = true;
 function camera(dt) {
   const play = state === 'play' || state === 'pause', asp = W / H; let vh, tx, ty;
-  if (play) { vh = Math.max(3.25, 3.95 / asp); if (G.zoom > 0) vh *= 1.06; const vw = vh * asp; tx = p.x + clamp(p.vx * .2, -1, 1) * vw * .13 + p.dir * vw * .11; ty = Math.max(portrait ? vh * .07 : .62, p.y + (portrait ? vh * .07 : .42)); if (L.sky) ty = p.y + (portrait ? vh * .06 : L.up ? .5 : .25); if (L.up) tx = clamp(tx, -4.6 + Math.min(vw / 2, 4.6), 4.6 - Math.min(vw / 2, 4.6)); const e = .02 * vh; if (!p.ground && Math.abs(ty - C.y) < vh * .07 + e) ty = lerp(C.y, ty, .25); }
+  if (play) { vh = Math.max(3.25, 3.95 / asp); if (G.zoom > 0) vh *= 1.06; const vw = vh * asp; const mvg = Math.abs(p.vx) > 1.2, sd = Math.sign(p.vx); if (mvg && sd === C.side) C.held = .3; else if (mvg) { C.held -= dt; if (C.held < 0) C.side = sd; }   // look ahead only once he has really turned
+    C.look = damp(C.look, C.side * vw * (mvg ? .17 : .1), mvg ? 2.6 : 1.2, dt); if (camSnap) { C.side = p.dir; C.look = p.dir * vw * .14; C.by = V.y; } tx = V.x + C.look;
+    if (p.ground || p.mode === 'wall' || p.mode === 'mantle' || V.y < C.by) C.by = V.y; else if (V.y > C.by + .95) C.by = V.y - .95;                                 // ordinary hops do not move the camera
+    ty = Math.max(portrait ? vh * .07 : .62, C.by + (portrait ? vh * .07 : .42)); if (L.sky) ty = C.by + (portrait ? vh * .06 : L.up ? .5 : .25); if (L.up) tx = clamp(tx, -4.6 + Math.min(vw / 2, 4.6), 4.6 - Math.min(vw / 2, 4.6)); }
   else if (state === 'win') { vh = portrait ? 2.1 / asp : 1.95; tx = L.goal.x + (portrait ? 0 : vh * asp * .2); ty = L.goal.y + (portrait ? .2 - vh * .2 : .42); }
   else { vh = portrait ? Math.max(1.9, 1.05 / asp) : 1.5; tx = p.x + (portrait ? 0 : -vh * asp * .2); ty = p.y + (portrait ? vh * .03 + .26 : .40); }
-  const k = play ? 1 : .45; if (camSnap) { C.x = tx; C.y = ty; C.h = vh; camSnap = false; } C.x = damp(C.x, tx, 6.5 * k, dt); C.y = damp(C.y, ty, (p.ground ? 5.5 : 4) * k, dt); C.h = damp(C.h, vh, play ? 3.5 : 2.6, dt); shake = damp(shake, 0, 9, dt);
-  const D = C.h / 2 / Math.tan(cam.fov * Math.PI / 360), el = L.sky ? .07 : .115, a = clamp(p.vx / 60, -.05, .05), sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
+  const k = play ? 1 : .45; if (camSnap) { C.x = tx; C.y = ty; C.h = vh; camSnap = false; } C.x = damp(C.x, tx, play ? 16 : 3, dt); C.y = damp(C.y, ty, (V.y < C.y - 1 ? 11 : 6.5) * k, dt); C.h = damp(C.h, vh, play ? 3.5 : 2.6, dt); shake = damp(shake, 0, 9, dt);
+  const D = C.h / 2 / Math.tan(cam.fov * Math.PI / 360), el = L.sky ? .07 : .115, a = 0, sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
   cam.position.set(C.x + Math.sin(a) * D * .5 + sx, C.y + Math.sin(el) * D + sy, Math.cos(el) * D); cam.lookAt(C.x + sx, C.y + sy, 0);
   const r = Math.max(C.h * asp, Math.min(C.h, 9)) * .62 + 1, s = sun.shadow.camera; if (Math.abs(s.right - r) > .3) { s.left = -r; s.right = r; s.top = r; s.bottom = -r; s.near = 1; s.far = 30; s.updateProjectionMatrix(); } const q = r / 512, gx = Math.round(C.x / q) * q, gy = Math.round(C.y / q) * q; sun.target.position.set(gx, gy, 0); sun.position.set(gx - 3.4, gy + 9, 7.5);
 }
@@ -242,13 +250,13 @@ function camera(dt) {
 // ── draw a frame ──
 let clock = 0; const _o = new THREE.Object3D();
 function visuals(dt) {
-  clock += dt; const mant = p.mode === 'mantle', wall = p.mode === 'wall'; let low = false; if (p.ground && state !== 'win') for (const s of L.solids) if (!s.one && s.y0 > p.y + .2 && s.y0 < p.y + .40 && p.x + .3 > s.x0 && p.x - .3 < s.x1) low = true;
+  clock += dt; blend(); const mant = p.mode === 'mantle', wall = p.mode === 'wall'; let low = false; if (p.ground && state !== 'win') for (const s of L.solids) if (!s.one && s.y0 > p.y + .2 && s.y0 < p.y + .40 && p.x + .3 > s.x0 && p.x - .3 < s.x1) low = true;
   p.stepUp = damp(p.stepUp || 0, 0, 22, dt); const gr = p.ground; let gx = null; if (gr && !gr.rope) { let a = gr.x0, b = gr.x1; for (const s of L.solids) if (Math.abs(s.y1 - gr.y1) < .02) { if (s.x0 <= b + .05 && s.x1 > b) b = s.x1; if (s.x1 >= a - .05 && s.x0 < a) a = s.x0; } gx = [a, b]; }
   const carry = gr?.mover ? 0 : 0; const atTitle = state === 'title';
-  cat.update(dt, { x: p.x, y: p.y + (p.stepUp || 0), vx: p.vx + carry, vy: wall ? p.vy : mant ? 1.5 : p.vy, dir: p.dir, mode: mant ? 'air' : p.mode === 'wall' ? 'wall' : gr || p.mode === 'ground' ? 'ground' : 'air', wallX: wall ? p.x + p.wallS * T.w : 0, ground: gx, low, puff: p.puff > 0, dash: p.dash > 0, mantle: mant ? p.mt : null, idle: p.idle, excited: G.zoom > 0 || p.dash > 0, look: state === 'win' ? null : { x: laser.position.x, y: laser.position.y }, happy: state === 'win' && Math.sin(clock * .8) > -.2, face: state === 'win' ? .35 : 0 });
+  cat.update(dt, { x: V.x, y: V.y + (p.stepUp || 0), vx: p.vx + carry, vy: wall ? p.vy : mant ? 1.5 : p.vy, dir: p.dir, mode: mant ? 'air' : p.mode === 'wall' ? 'wall' : gr || p.mode === 'ground' ? 'ground' : 'air', wallX: wall ? V.x + p.wallS * T.w : 0, ground: gx, low, puff: p.puff > 0, dash: p.dash > 0, mantle: mant ? p.mt : null, idle: p.idle, excited: G.zoom > 0 || p.dash > 0, look: state === 'win' ? null : { x: laser.position.x, y: laser.position.y }, happy: state === 'win' && Math.sin(clock * .8) > -.2, face: state === 'win' ? .35 : 0 });
   if (!atTitle && state !== 'win') laserStep(dt); else if (atTitle) { LZ.x = p.x + .62 + Math.sin(clock * .9) * .25 + Math.sin(clock * 7) * .015; LZ.y = .05 + Math.max(0, Math.sin(clock * .43)) * .35; } laser.position.set(LZ.x, LZ.y, .24); laser.visible = state !== 'win'; laser.children[0].scale.setScalar(1 + Math.sin(clock * 21) * .07);
   // contact shadow tells you where you will land
-  let fy = -99, fs = null; for (const s of L.solids) if (p.x > s.x0 && p.x < s.x1 && s.y1 <= p.y + .03 && s.y1 > fy) { fy = s.y1; fs = s; } const hh = p.y - fy, room = fs ? 2 * Math.min(p.x - fs.x0, fs.x1 - p.x) + .1 : 1; blob.visible = fy > -50 && !wall; blob.position.set(p.x, fy + .014, 0); blob.scale.set(Math.min(room, .95 - clamp(hh * .2, 0, .4)), .5 - clamp(hh * .1, 0, .2), 1); blob.material.opacity = clamp(.75 - hh * .22, .25, .75);
+  let fy = -99, fs = null; for (const s of L.solids) if (p.x > s.x0 && p.x < s.x1 && s.y1 <= p.y + .03 && s.y1 > fy) { fy = s.y1; fs = s; } const hh = p.y - fy, room = fs ? 2 * Math.min(p.x - fs.x0, fs.x1 - p.x) + .1 : 1; blob.visible = fy > -50 && !wall; blob.position.set(V.x, fy + .014, 0); blob.scale.set(Math.min(room, .95 - clamp(hh * .2, 0, .4)), .5 - clamp(hh * .1, 0, .2), 1); blob.material.opacity = clamp(.75 - hh * .22, .25, .75);
   L.treats.forEach((t, i) => { _o.position.set(t.x, t.y + Math.sin(clock * 3 + i * .7) * .025, 0); _o.rotation.set(0, Math.sin(clock * 2.2 + i * .5) * .7, .12); _o.scale.setScalar(t.got ? 0 : 1.25); _o.updateMatrix(); treatMesh.setMatrixAt(i, _o.matrix); }); treatMesh.instanceMatrix.needsUpdate = true;
   for (const m of L.moths) { m.g.visible = !m.got; const t = clock + m.x; m.g.position.set(m.x + Math.sin(t * 1.3) * .13, m.y + Math.sin(t * 2.1) * .08, .05); m.g.rotation.z = Math.sin(t * 1.7) * .3; const f = Math.sin(t * 24) * .9; m.w[0].rotation.y = f; m.w[1].rotation.y = -f; }
   for (const c of L.cukes) { const k = clamp(c.hit, 0, .6); c.g.rotation.z = Math.sin(k * 40) * k * .8; c.g.position.y = c.y + k * .25; }
@@ -264,7 +272,7 @@ function visuals(dt) {
 }
 cat.onStep = () => { if (state === 'play' && p.ground && Math.abs(p.vx) > .4) sfx.step(Math.abs(p.vx) / 5); };
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; let hudS = '';
-function hud() { const s = L.i + fmt(G.t) + '|' + G.treats + '|' + G.moths + '|' + G.broke; if (s !== hudS) { hudS = s; $('time').textContent = fmt(G.t); $('nT').textContent = `${G.treats}/${L.treats.length}`; $('nM').textContent = `${G.moths}/${L.moths.length}`; $('nB').textContent = `${G.broke}/${L.things.length}`; } $('bar').style.transform = `scaleX(${G.flow.toFixed(3)})`; $('flow').classList.toggle('hot', G.zoom > 0); }
+function hud() { const s = L.i + fmt(G.t) + '|' + G.treats + '|' + G.moths + '|' + G.broke; if (s !== hudS) { hudS = s; $('time').textContent = fmt(G.t); $('nT').textContent = `${G.treats}/${L.treats.length}`; $('nM').textContent = `${G.moths}/${L.moths.length}`; $('nB').textContent = `${G.broke}/${L.things.length}`; } $('pg').style.left = clamp(G.prog / L.rd[L.rd.length - 1] * 100, 0, 100).toFixed(1) + '%'; $('bar').style.transform = `scaleX(${G.flow.toFixed(3)})`; $('flow').classList.toggle('hot', G.zoom > 0); }
 
 // ── main loop, with automatic quality drop on slow phones ──
 let last = 0, acc = 0, slow = 0, q = 0, manual = false;
@@ -273,7 +281,7 @@ function frame(now) {
   if (raw > .024 && raw < .2) slow += raw; else slow = Math.max(0, slow - raw * 2); if (slow > 2.5 && q < 3) { slow = 0; q++; if (q === 1) dpr = Math.min(dpr, 1.5); if (q === 2) { dpr = 1.1; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } if (q === 3) dpr = .85; resize(); }
   advance(dt); R.render(scene, cam);
 }
-function advance(dt) { if (state !== 'pause') { readInput(); if (G.hit > 0) { G.hit -= dt; } else if (state !== 'title') { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; if (bot) bot(p, I, press, L, G); tick(1 / 120); } } else { p.idle += dt; if (bday && Math.random() < dt * 14) puff(1, p.x + rr(-1, 1), p.y + 1.5, { col: [0xff5f8a, 0xffd04a, 0x58d6c9, 0x8f7bff][Math.random() * 4 | 0], size: .022, life: 2.6, sp: .3, up: .1, g: .7 }); } visuals(dt); } camera(dt); }
+function advance(dt) { if (state !== 'pause') { readInput(); if (G.hit > 0) { G.hit -= dt; } else if (state !== 'title') { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; V.px = p.x; V.py = p.y; for (const m of L.movers) { m.qx = m.px; m.qy = m.py; } if (bot) bot(p, I, press, L, G); tick(1 / 120); } } else { p.idle += dt; if (bday && Math.random() < dt * 14) puff(1, p.x + rr(-1, 1), p.y + 1.5, { col: [0xff5f8a, 0xffd04a, 0x58d6c9, 0x8f7bff][Math.random() * 4 | 0], size: .022, life: 2.6, sp: .3, up: .1, g: .7 }); } visuals(dt); } camera(dt); }
 
 // ── menus ──
 let save = store.get('save', { un: 0, best: {}, name: '' });
@@ -299,4 +307,4 @@ $('c').addEventListener('pointerdown', () => { audio.start(); if (state === 'tit
 title(); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 
 // test hooks: let the automated play-tests drive the same physics the player gets
-window.__z = { go, title, T, cat, get p() { return p; }, get G() { return G; }, get L() { return L; }, get state() { return state; }, setBot(f) { bot = f; }, manual() { manual = true; }, adv(n, dt = 1 / 60) { for (let i = 0; i < n; i++) advance(dt); }, render() { R.render(scene, cam); }, sim(n) { let k = 0; while (k++ < n && state === 'play') { if (bot) bot(p, I, press, L, G); tick(1 / 120); } return k; }, info: () => R.info.render, place(x, y) { p.x = x; p.y = y; p.vx = p.vy = 0; p.ground = null; camSnap = true; }, snap() { camSnap = true; }, warp: d => { dpr = d; resize(); } };
+window.__z = { cam, go, title, T, cat, get p() { return p; }, get G() { return G; }, get L() { return L; }, get state() { return state; }, setBot(f) { bot = f; }, manual() { manual = true; }, adv(n, dt = 1 / 60) { for (let i = 0; i < n; i++) advance(dt); }, render() { R.render(scene, cam); }, sim(n) { let k = 0; while (k++ < n && state === 'play') { if (bot) bot(p, I, press, L, G); tick(1 / 120); } return k; }, info: () => R.info.render, place(x, y) { p.x = x; p.y = y; p.vx = p.vy = 0; p.ground = null; camSnap = true; }, snap() { camSnap = true; }, warp: d => { dpr = d; resize(); } };
