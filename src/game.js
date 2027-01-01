@@ -273,12 +273,13 @@ function frame(now) {
   if (raw > .024 && raw < .2) slow += raw; else slow = Math.max(0, slow - raw * 2); if (slow > 2.5 && q < 3) { slow = 0; q++; if (q === 1) dpr = Math.min(dpr, 1.5); if (q === 2) { dpr = 1.1; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } if (q === 3) dpr = .85; resize(); }
   advance(dt); R.render(scene, cam);
 }
-function advance(dt) { if (state !== 'pause') { readInput(); if (G.hit > 0) { G.hit -= dt; } else if (state !== 'title') { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; if (bot) bot(p, I, press, L, G); tick(1 / 120); } } else p.idle += dt; visuals(dt); } camera(dt); }
+function advance(dt) { if (state !== 'pause') { readInput(); if (G.hit > 0) { G.hit -= dt; } else if (state !== 'title') { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; if (bot) bot(p, I, press, L, G); tick(1 / 120); } } else { p.idle += dt; if (bday && Math.random() < dt * 14) puff(1, p.x + rr(-1, 1), p.y + 1.5, { col: [0xff5f8a, 0xffd04a, 0x58d6c9, 0x8f7bff][Math.random() * 4 | 0], size: .022, life: 2.6, sp: .3, up: .1, g: .7 }); } visuals(dt); } camera(dt); }
 
 // ── menus ──
 let save = store.get('save', { un: 0, best: {}, name: '' });
-const nm = () => (save.name || '').trim() || 'The cat'; $('name').value = save.name; $('name').addEventListener('input', e => { save.name = e.target.value.slice(0, 14); store.set('save', save); names(); });
-function names() { $('tName').textContent = (save.name || '').trim() ? (save.name.trim() + ' has the') : 'Your cat has the'; } names();
+// The star of the show. On his birthday (October 11) the title screen throws a party.
+const CAT = 'Bolt', nm = () => CAT, now = new Date(), bday = now.getMonth() === 9 && now.getDate() === 11;
+$('tName').textContent = bday ? `Happy birthday, ${CAT}! He has the` : `${CAT} has the`;
 const LV = [['Kitchen', '2:14 AM'], ['Living Room', '3:33 AM'], ['Attic', '4:20 AM'], ['Fire Escape', '5:05 AM'], ['Rooftops', '5:58 AM']], paws = n => [0, 1, 2].map(i => `<svg class="${i < n ? 'got' : ''}"><use href="#iP"/></svg>`).join('');
 function levels() { $('levels').innerHTML = ''; LV.forEach(([n, t], i) => { const b = document.createElement('button'); b.className = 'lv' + (i > save.un ? ' lock' : ''); b.disabled = i > save.un; const B = save.best[i]; b.innerHTML = `<small>${t}</small><b>${n}</b><i>${i > save.un ? 'Locked' : B ? paws((B.a ? 1 : 0) + (B.b ? 1 : 0) + (B.c ? 1 : 0)) + fmt(B.t) : 'New'}</i>`; b.onclick = () => { sfx.ui(); go(i); }; $('levels').append(b); }); }
 function show(s) { state = s; for (const id of ['title', 'res', 'pz']) $(id).classList.toggle('on', id === ({ title: 'title', results: 'res', pause: 'pz' })[s]); $('hud').classList.toggle('off', s !== 'play'); $('pad').classList.toggle('on', s === 'play'); }
@@ -288,7 +289,7 @@ function pause(force) { if (state === 'play') { show('pause'); $('hint').classNa
 function results() {
   const i = L.i, B = save.best[i], rec = !B || G.t < B.t, fast = G.t <= L.par, all = G.moths >= L.moths.length, mess = G.broke >= L.things.length, n = fast + all + mess, last = i === LV.length - 1;
   save.best[i] = { t: rec ? G.t : B.t, a: fast || !!B?.a, b: all || !!B?.b, c: mess || !!B?.c }; save.un = Math.max(save.un, Math.min(LV.length - 1, i + 1)); store.set('save', save);
-  $('rGrade').textContent = ['Good kitty', 'Nice prowl', 'Swift paws', 'Purrfect'][n]; $('rSub').textContent = last ? `${nm()} ran all night. Time for breakfast.` : nm() === 'The cat' ? 'If the cat fits, the cat sits.' : `If ${nm()} fits, ${nm()} sits.`;
+  $('rGrade').textContent = ['Good kitty', 'Nice prowl', 'Swift paws', 'Purrfect'][n]; $('rSub').textContent = last ? `${nm()} ran all night. Time for breakfast.` : `If ${nm()} fits, ${nm()} sits.`;
   $('rTime').textContent = fmt(G.t); $('rBest').textContent = rec ? 'New best!' : 'Best ' + fmt(B.t); $('rT').textContent = `${G.treats}/${L.treats.length} treats`;
   [['gA', fast, `Fast: under ${L.par} s`], ['gB', all, `Moths: ${G.moths}/${L.moths.length}`], ['gC', mess, `Mess: ${G.broke}/${L.things.length}`]].forEach(([id, ok, t]) => { $(id).className = ok ? 'got' : ''; $(id).lastElementChild.textContent = t; }); $('rNext').textContent = last ? 'Back home' : 'Next: ' + LV[i + 1][0]; $('res').classList.add('on');
 }

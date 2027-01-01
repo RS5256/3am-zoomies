@@ -1,6 +1,6 @@
 # 3 A.M. Zoomies
 
-A cat parkour game starring a real black cat with a white collar.
+A cat parkour game starring Bolt, a real black cat with a white collar.
 
 **Play it: https://rs5256.github.io/3am-zoomies/**
 
