@@ -108,20 +108,37 @@ addEventListener('keydown', e => {
   if (k === ' ' || k === 'arrowup' || k === 'w' || k === 'z') { if (state === 'play') press.jump(); else if (k === ' ' && state === 'title' && document.activeElement?.tagName !== 'BUTTON') $('play').click(); }
   if (k === 'shift' || k === 'x' || k === 'j' || k === 'e') press.pounce(); if (k === 'escape' || k === 'p') pause(); if (k === 'r' && state === 'play') go(L.i); if (k === 'm') $('mute').click();
 });
-addEventListener('keyup', e => keys[e.key.toLowerCase()] = 0); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; if (state === 'play' && G.started) pause(true); });
-const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, btn = { jump: null, pounce: null };
-function bind(el, name) { el.addEventListener('pointerdown', e => { e.preventDefault(); btn[name] = e.pointerId; el.classList.add('on'); if (el.id === 'zoneR') $('bJump').classList.add('on'); press[name](); try { el.setPointerCapture(e.pointerId); } catch { } }); const up = e => { if (btn[name] === e.pointerId) { btn[name] = null; el.classList.remove('on'); if (name === 'jump') $('bJump').classList.remove('on'); } }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up); }
-bind($('bJump'), 'jump'); bind($('bPounce'), 'pounce');
-bind($('zoneR'), 'jump');
-const zone = $('zone'), knob = $('knob'), base = $('stick');
-zone.addEventListener('pointerdown', e => { e.preventDefault(); if (stick.id !== null) return; stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; try { zone.setPointerCapture(e.pointerId); } catch { } base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; base.classList.add('on'); });
-zone.addEventListener('pointermove', e => { if (e.pointerId !== stick.id) return; let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy; const far = 30; if (Math.abs(dx) > far) { stick.ox += dx - Math.sign(dx) * far; dx = Math.sign(dx) * far; } if (dy < -far) { stick.oy += dy + far; dy = -far; }   // the centre trails the thumb closely, so a small flick back turns him round
-  base.style.left = stick.ox + 'px'; base.style.top = stick.oy + 'px'; stick.x = dx / far; stick.y = dy / 46; knob.style.transform = `translate(${dx}px,${clamp(dy, -30, 40)}px)`; });
-const zup = e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; base.classList.remove('on'); knob.style.transform = ''; } }; zone.addEventListener('pointerup', zup); zone.addEventListener('pointercancel', zup); zone.addEventListener('lostpointercapture', zup);
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = 0); addEventListener('blur', () => { releaseAll(); if (state === 'play' && G.started) pause(true); });
+// ── touch controls ──
+// Every finger gets ONE job when it lands (run, jump or pounce) and keeps it until it lifts, wherever it slides.
+// Each touch event carries the full list of fingers really on the glass, so a missed "finger up" fixes itself.
+const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, btn = { jump: null, pounce: null }, base = $('stick'), knob = $('knob');
+const REACH = 26;                                        // pixels from the centre to a full-speed push
+function dropStick() { stick.id = null; stick.x = stick.y = 0; base.classList.remove('on'); knob.style.transform = base.style.left = base.style.top = ''; }   // and back to its home corner
+function dropBtn(n) { btn[n] = null; $(n === 'jump' ? 'bJump' : 'bPounce').classList.remove('on'); }
+function releaseAll() { dropStick(); dropBtn('jump'); dropBtn('pounce'); for (const k in keys) keys[k] = 0; }
+const near = (el, t, pad) => { const r = el.getBoundingClientRect(); return Math.hypot(t.clientX - r.x - r.width / 2, t.clientY - r.y - r.height / 2) < r.width / 2 + pad; };
+function grab(t) { stick.id = t.identifier; stick.ox = t.clientX; stick.oy = t.clientY; stick.x = stick.y = 0; base.style.left = t.clientX + 'px'; base.style.top = t.clientY + 'px'; base.classList.add('on'); }
+function push(n, t) { btn[n] = t.identifier; $(n === 'jump' ? 'bJump' : 'bPounce').classList.add('on'); press[n](); }
+function sync(e) {                                       // let go of anything whose finger is no longer down
+  const live = new Set([...e.touches].map(t => t.identifier)); if (stick.id !== null && !live.has(stick.id)) dropStick(); for (const n of ['jump', 'pounce']) if (btn[n] !== null && !live.has(btn[n])) dropBtn(n);
+}
+addEventListener('touchstart', e => {
+  sync(e); if (state !== 'play' || e.target.closest?.('#ctl')) return; e.preventDefault(); audio.start();
+  for (const t of e.changedTouches) {
+    if (near($('bPounce'), t, 8)) push('pounce', t); else if (near($('bJump'), t, 10)) push('jump', t);
+    else if (t.clientX < innerWidth * .5 || stick.id === null && near(base, t, 24)) { if (stick.id === null) grab(t); }
+    else if (t.clientX > innerWidth * .56 && t.clientY > innerHeight * .24) push('jump', t);          // a thin strip in the middle does nothing, so the two thumbs never clash
+  }
+}, { passive: false });
+addEventListener('touchmove', e => {
+  sync(e); if (state !== 'play') return; for (const t of e.touches) if (t.identifier === stick.id) { const dx = clamp(t.clientX - stick.ox, -40, 40), dy = clamp(t.clientY - stick.oy, -40, 46); stick.x = (t.clientX - stick.ox) / REACH; stick.y = (t.clientY - stick.oy) / 46; knob.style.transform = `translate(${dx}px,${dy}px)`; }   // the centre stays put
+}, { passive: true });
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, sync, { passive: true });
 document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, { passive: false }); document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
 let pad = {}; function readInput() {
   let x = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a || keys.q ? 1 : 0), d = keys.arrowdown || keys.s, j = keys[' '] || keys.arrowup || keys.w || keys.z || btn.jump !== null;
-  if (stick.id !== null) { const a = Math.abs(stick.x); x = a < .24 ? 0 : Math.sign(stick.x) * clamp((a - .05) / .5, .4, 1); d = d || stick.y > .8 && a < .6; }
+  if (stick.id !== null) { const a = Math.abs(stick.x); x = a < .32 ? 0 : Math.sign(stick.x) * clamp(a, .45, 1); d = d || stick.y > .8 && a < .6; }
   const g = navigator.getGamepads?.()[0]; if (g) { const ax = g.axes[0]; if (Math.abs(ax) > .25) x = ax; if (g.buttons[14]?.pressed) x = -1; if (g.buttons[15]?.pressed) x = 1; const J = g.buttons[0].pressed, K = g.buttons[2].pressed || g.buttons[7]?.pressed || g.buttons[5]?.pressed; if (J && !pad.J) press.jump(); if (K && !pad.K) press.pounce(); j = j || J; d = d || g.axes[1] > .7; pad = { J, K }; }
   if (!bot) { I.x = clamp(x, -1, 1); I.jump = !!j; I.down = !!d; }
 }
@@ -290,7 +307,7 @@ const CAT = 'Bolt', nm = () => CAT, now = new Date(), bday = now.getMonth() === 
 $('tName').textContent = bday ? `Happy birthday, ${CAT}! He has the` : `${CAT} has the`;
 const LV = [['Kitchen', '2:14 AM'], ['Living Room', '3:33 AM'], ['Attic', '4:20 AM'], ['Fire Escape', '5:05 AM'], ['Rooftops', '5:58 AM']], paws = n => [0, 1, 2].map(i => `<svg class="${i < n ? 'got' : ''}"><use href="#iP"/></svg>`).join('');
 function levels() { $('levels').innerHTML = ''; LV.forEach(([n, t], i) => { const b = document.createElement('button'); b.className = 'lv' + (i > save.un ? ' lock' : ''); b.disabled = i > save.un; const B = save.best[i]; b.innerHTML = `<small>${t}</small><b>${n}</b><i>${i > save.un ? 'Locked' : B ? paws((B.a ? 1 : 0) + (B.b ? 1 : 0) + (B.c ? 1 : 0)) + fmt(B.t) : 'New'}</i>`; b.onclick = () => { sfx.ui(); go(i); }; $('levels').append(b); }); }
-function show(s) { state = s; for (const id of ['title', 'res', 'pz']) $(id).classList.toggle('on', id === ({ title: 'title', results: 'res', pause: 'pz' })[s]); $('hud').classList.toggle('off', s !== 'play'); $('pad').classList.toggle('on', s === 'play'); }
+function show(s) { state = s; releaseAll(); for (const id of ['title', 'res', 'pz']) $(id).classList.toggle('on', id === ({ title: 'title', results: 'res', pause: 'pz' })[s]); $('hud').classList.toggle('off', s !== 'play'); $('pad').classList.toggle('on', s === 'play'); }
 function title() { load(0); p = { ...p, x: 1.55, y: 0, mode: 'ground', ground: L.solids[L.solids.length - 1], dir: 1, idle: 3 }; p.ground = L.solids.find(s => s.y1 === 0); levels(); show('title'); camSnap = true; }
 function go(i) { audio.start(); document.activeElement?.blur?.(); load(i); show('play'); camSnap = true; cat.mode = ''; $('fade').classList.remove('on'); hintNow = '-'; const c = $('card'); c.innerHTML = `<small>${LV[i][1]}</small>The ${LV[i][0]}`; c.className = ''; void c.offsetWidth; c.className = 'go'; setTimeout(() => sfx.meow(), 250); }
 function pause(force) { if (state === 'play') { show('pause'); $('hint').className = ''; audio.pause(true); } else if (state === 'pause' && !force) { audio.pause(false); show('play'); hintNow = '-'; } }
@@ -303,7 +320,7 @@ function results() {
 }
 $('play').onclick = () => { sfx.ui(); go(save.un > 0 && !save.best[save.un] ? save.un : 0); }; $('rNext').onclick = () => { $('res').classList.remove('on'); L.i < LV.length - 1 ? go(L.i + 1) : title(); }; $('rAgain').onclick = () => { $('res').classList.remove('on'); go(L.i); }; $('pause').onclick = () => pause(); $('pRes').onclick = () => pause(); $('pRe').onclick = () => { audio.pause(false); go(L.i); }; $('pHome').onclick = () => { audio.pause(false); title(); };
 let mu = store.get('mute', false); const mb = () => { audio.mute(mu); $('mute').classList.toggle('muted', mu); $('mute').setAttribute('aria-pressed', mu); }; $('mute').onclick = () => { mu = !mu; store.set('mute', mu); mb(); }; mb();
-$('c').addEventListener('pointerdown', () => { audio.start(); if (state === 'title') { sfx.meow(); cat.sv += .25; } }); document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(true); });
+$('c').addEventListener('pointerdown', () => { audio.start(); if (state === 'title') { sfx.meow(); cat.sv += .25; } }); document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); if (state === 'play') pause(true); } });
 title(); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 
 // test hooks: let the automated play-tests drive the same physics the player gets
